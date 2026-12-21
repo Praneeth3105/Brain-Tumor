@@ -1,0 +1,7 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+brain_tumor_outputs*.zip
+brain_tumor_outputs/
+models/

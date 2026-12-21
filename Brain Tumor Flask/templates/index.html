@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NeuroScan | MRI classification</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}"></head>
+<body>
+<header><div class="brand"><span class="mark">N</span><div><strong>NeuroScan</strong><small>Brain MRI classification</small></div></div><nav><a href="#analysis">Analyse MRI</a><a href="#evaluation">Evaluation</a></nav></header>
+<main>
+<section class="hero">
+<div><p class="eyebrow">RESEARCH PROTOTYPE</p><h1>Brain MRI classification</h1><p>Explore binary tumor detection and four-class predictions using your trained MobileNetV2 attention-fusion models.</p></div>
+<div class="notice"><strong>Academic use only</strong><p>Not a medical diagnosis. Model scores are not calibrated clinical probabilities. A no-tumor prediction cannot rule out disease. Upload only de-identified research images.</p></div>
+</section>
+<section class="metrics">
+{% for task,name in [('binary','Binary detection'),('multiclass','Tumor type classification')] %}
+<article class="card metric"><span>{{ name }}</span><div class="big">{{ "%.2f"|format(metrics[task]['proposed']['accuracy']*100) }}<small>%</small></div><p>Held-out test accuracy · {{ sources[task] }}</p><div class="status {{ 'ready' if statuses[task][0] else 'missing' }}"><i></i>{{ 'Artifacts found' if statuses[task][0] else 'Model archive required' }}</div></article>
+{% endfor %}
+<article class="card metric"><span>Dataset classes</span><div class="big">4</div><p>No tumor · Glioma · Meningioma · Pituitary</p><div class="status"><i></i>224 × 224 RGB input</div></article>
+</section>
+<section id="analysis" class="workspace">
+<div class="card upload">
+<h2>Upload an MRI slice</h2><p>Choose a JPG, PNG or BMP brain MRI image (up to 12 MB). Other image types or non-MRI images may produce misleading results.</p>
+{% if not statuses.binary[0] or not statuses.multiclass[0] %}<div class="inline-alert"><strong>Setup needed</strong><p>Place your Colab <code>brain_tumor_outputs.zip</code> beside <code>app.py</code>, then refresh this page.</p></div>{% endif %}
+<form method="post" enctype="multipart/form-data" id="form">
+<label for="image" class="drop" id="drop"><span class="upload-icon">↑</span><strong id="filename">Choose an MRI image</strong><span>Click to browse or drag and drop</span><img id="local-preview" hidden alt="Selected MRI preview"></label>
+<input id="image" name="image" type="file" accept=".png,.jpg,.jpeg,.bmp,image/png,image/jpeg,image/bmp" required>
+<button type="submit" id="submit">Analyse image</button>
+</form>
+{% if error %}<div class="inline-alert" role="alert">{{ error }}</div>{% endif %}
+{% for task,message in errors.items() %}<div class="inline-alert" role="alert"><strong>{{ task|capitalize }} model unavailable</strong><p>{{ message }}</p></div>{% endfor %}
+</div>
+<div class="card output">
+<h2>Prediction results</h2>
+{% if not result %}<div class="empty"><span class="scan">◉</span><h3>No prediction yet</h3><p>Upload an MRI image to see the predicted class and model scores here.</p></div>{% else %}
+{% for task,name in [('binary','Binary detection'),('multiclass','Tumor category')] %}
+{% if task in result %}{% set r=result[task] %}
+<div class="result"><div class="resulthead"><div><span>{{ name }}</span><h3>{{ r.top.label }}</h3></div><div class="confidence">{{ "%.1f"|format(r.top.score) }}%<small>model score</small></div></div>
+{% for p in r.scores %}<div class="score"><div><span>{{ p.label }}</span><strong>{{ "%.1f"|format(p.score) }}%</strong></div><div class="track"><div class="{{ 'top' if p.key==r.top.key else '' }}" style="width:{{ p.score }}%"></div></div></div>{% endfor %}
+<p class="muted">Inference: {{ r.backend }}</p></div>
+{% endif %}{% endfor %}
+{% if result.binary and result.multiclass and ((result.binary.top.key=='no_tumor') != (result.multiclass.top.key=='no_tumor')) %}<div class="inline-alert">The binary and multiclass models disagree. This is an uncertain research prediction, not a clinical conclusion.</div>{% endif %}
+{% endif %}
+</div>
+</section>
+{% if image_src %}
+<section class="card visuals"><h2>MRI image and model attention</h2><div class="picture-grid"><figure><img src="{{ image_src }}" alt="Uploaded MRI"><figcaption>Uploaded MRI slice</figcaption></figure>{% if attention_src %}<figure><img src="{{ attention_src }}" alt="Grad-CAM attention overlay"><figcaption>Grad-CAM · predicted multiclass category</figcaption></figure>{% else %}<div class="empty"><p>{{ attention_note or 'Attention overlay unavailable.' }}</p></div>{% endif %}</div><p class="muted">Grad-CAM shows regions that influenced the model, not a verified affected area, tumor boundary or segmentation.</p></section>
+{% endif %}
+<section id="evaluation" class="card evaluation"><h2>Model evaluation</h2><p>Measured on the notebook’s held-out test split. Exact duplicates removed; patient-level independence and near-duplicate exclusion were not verified.</p>
+<div class="table-wrap"><table><thead><tr><th>Task / model</th><th>Accuracy</th><th>Balanced accuracy</th><th>Macro F1</th></tr></thead><tbody>{% for task in ['binary','multiclass'] %}{% for variant in ['baseline','proposed'] %}<tr><td>{{ task|capitalize }} · {{ variant|capitalize }}</td><td>{{ "%.2f%%"|format(metrics[task][variant]['accuracy']*100) }}</td><td>{{ "%.2f%%"|format(metrics[task][variant]['balanced_accuracy']*100) }}</td><td>{{ "%.2f%%"|format(metrics[task][variant]['macro_f1']*100) }}</td></tr>{% endfor %}{% endfor %}</tbody></table></div>
+<p class="muted">Notebook test split: 1,579 images. Metrics describe dataset performance, not the chance that an individual prediction is medically correct.</p>
+{% for task in ['binary','multiclass'] %}{% if available[task] %}<details><summary>{{ task|capitalize }} evaluation figures</summary><div class="plots">{% for name in available[task] %}<a href="{{ url_for('plot',task=task,name=name) }}" target="_blank" rel="noopener"><img loading="lazy" src="{{ url_for('plot',task=task,name=name) }}" alt="{{ plots[name] }}"><span>{{ plots[name] }}</span></a>{% endfor %}</div></details>{% endif %}{% endfor %}
+</section>
+<footer>NeuroScan · Academic MRI image-classification project · Local inference, no image uploads to external services.</footer>
+</main>
+<script src="{{ url_for('static',filename='app.js') }}"></script>
+</body></html>
